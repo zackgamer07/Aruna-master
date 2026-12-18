@@ -1,0 +1,99 @@
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.ext import (
+    Application,
+    CommandHandler,
+    CallbackQueryHandler,
+    ContextTypes,
+)
+
+TOKEN = "9148866946:AAGowsEld-SSuvXYtYKIPjXKNsVrHMeOrkQ"
+
+HOURS = list(range(24))
+
+
+def create_keyboard(selected):
+    keyboard = []
+
+    for i in range(0, 24, 4):
+        row = []
+
+        for hour in HOURS[i:i + 4]:
+            mark = "✅" if hour in selected else "⬜"
+            row.append(
+                InlineKeyboardButton(
+                    f"{mark} {hour:02d}:00",
+                    callback_data=f"hour:{hour}"
+                )
+            )
+
+        keyboard.append(row)
+
+    keyboard.append([
+        InlineKeyboardButton("Готово", callback_data="done")
+    ])
+
+    return InlineKeyboardMarkup(keyboard)
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["selected"] = set()
+
+    await update.message.reply_text(
+        "Когда ты сегодня свободен для Standoff 2?\n\n"
+        "Выбери все подходящие часы:",
+        reply_markup=create_keyboard(set())
+    )
+
+
+async def button_handler(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+    query = update.callback_query
+    await query.answer()
+
+    selected = context.user_data.setdefault("selected", set())
+
+    if query.data.startswith("hour:"):
+        hour = int(query.data.split(":")[1])
+
+        if hour in selected:
+            selected.remove(hour)
+        else:
+            selected.add(hour)
+
+        await query.edit_message_reply_markup(
+            reply_markup=create_keyboard(selected)
+        )
+
+    elif query.data == "done":
+        if not selected:
+            await query.answer(
+                "Сначала выбери хотя бы один час!",
+                show_alert=True
+            )
+            return
+
+        hours = sorted(selected)
+        result = ", ".join(f"{hour:02d}:00" for hour in hours)
+
+        await query.edit_message_text(
+            "Твоё свободное время сегодня:\n\n"
+            f"{result}\n\n"
+            "Выбор сохранён. Теперь ждём напарника."
+        )
+
+
+def main():
+    app = Application.builder().token(TOKEN).build()
+
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CallbackQueryHandler(button_handler))
+
+    print("Бот запущен!")
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()
